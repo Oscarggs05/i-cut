@@ -10,6 +10,8 @@ import { saveCover } from './db';
 
 const S = () => useEditor.getState();
 
+library.onSaveError = (name) => S().showToast(`No se pudo guardar ${name || 'el archivo'} en el dispositivo. ¿Queda espacio libre?`);
+
 export function findSelected(p: Project, sel: Selection): MediaClip | TextClip | AudioClip | null {
   if (!sel) return null;
   if (sel.kind === 'main' || sel.kind === 'transition') return p.main.find((c) => c.id === sel.id) ?? null;
@@ -34,7 +36,7 @@ export function mainIndexAt(p: Project, t: number): number {
   return i >= 0 ? i : l.length - 1;
 }
 
-/** Files read and stored at the same time while importing. */
+/** Files read at the same time while importing (storing them runs behind, in the library). */
 const IMPORT_CONCURRENCY = 3;
 
 /**

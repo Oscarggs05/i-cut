@@ -10,6 +10,20 @@ import { SheetHost } from './sheets/SheetHost';
 import { ExportFlow } from './ExportFlow';
 import { JobOverlay, KeyframeButton } from './sheets/MotionSheets';
 import { ClaudeButton } from '../claude/ClaudeUI';
+import { library } from '../media/library';
+
+/** How many imported files are still being copied to the device, and a leave warning while any are. */
+function useSavingCount() {
+  const [n, setN] = useState(library.savingCount());
+  useEffect(() => {
+    const f = () => setN(library.savingCount());
+    const warn = (e: BeforeUnloadEvent) => { if (library.savingCount() > 0) e.preventDefault(); };
+    library.listeners.add(f);
+    window.addEventListener('beforeunload', warn);
+    return () => { library.listeners.delete(f); window.removeEventListener('beforeunload', warn); };
+  }, []);
+  return n;
+}
 
 export function Editor({ onClose }: { onClose: () => void }) {
   const project = useEditor((s) => s.project)!;
@@ -17,6 +31,7 @@ export function Editor({ onClose }: { onClose: () => void }) {
   const busy = useEditor((s) => s.busy);
   const importing = useEditor((s) => s.importing);
   const toast = useEditor((s) => s.toast);
+  const saving = useSavingCount();
   const [exporting, setExporting] = useState(false);
 
   // Keyboard shortcuts for a Mac, a PC, or an iPad with a keyboard.
@@ -80,7 +95,9 @@ export function Editor({ onClose }: { onClose: () => void }) {
       </div>
       {exporting && <ExportFlow onClose={() => setExporting(false)} />}
       <JobOverlay />
-      {importing && <div className="import-pill"><span className="spinner" />{importing}</div>}
+      {(importing || saving > 0) && (
+        <div className="import-pill"><span className="spinner" />{importing ?? `Guardando ${saving === 1 ? '1 archivo' : `${saving} archivos`} en el dispositivo…`}</div>
+      )}
       {busy && <div className="busy"><div><span className="spinner" />{busy}</div></div>}
       {toast && <div className="toast">{toast}</div>}
     </div>

@@ -4,6 +4,9 @@ Todos los cambios importantes de i-cut se anotan aquí. El formato sigue [Keep a
 
 ## [Sin publicar]
 
+### Cambiado
+- Importar vídeos ya no espera a copiarlos al almacenamiento del dispositivo: el clip aparece en cuanto se lee y la copia sigue por detrás, con un aviso «Guardando… en el dispositivo».
+
 ## [0.1.0] - 2026-11-19
 
 Primera versión pública.

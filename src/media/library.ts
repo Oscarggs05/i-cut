@@ -84,7 +84,12 @@ class Library {
   private peakCache = new Map<string, Float32Array>();
   private thumbPool = new Pool(2);
   private audioPool = new Pool(2);
+  // Copies to IndexedDB, one at a time, behind the import.
+  private savePool = new Pool(1);
+  private unsaved = new Map<string, Blob>();
   listeners = new Set<() => void>();
+  /** Called when a file could not be stored on the device (usually no space left). */
+  onSaveError: ((name: string, e: unknown) => void) | null = null;
 
   private emit() { for (const l of this.listeners) l(); }
 
@@ -120,9 +125,22 @@ class Library {
     if (!isFinite(duration) || duration <= 0) {
       if (kind !== 'image') throw new Error(`No se pudo leer la duración de ${file.name}`);
     }
-    await saveMedia(id, file);
+    // Copying a big video into IndexedDB takes seconds on an iPhone, so the
+    // clip is usable right away and the copy runs in the background.
+    this.persist(id, file, file.name);
     return { id, kind, name: file.name || `${kind}-${id}`, mime: file.type, size: file.size, duration, width, height, hasAudio };
   }
+
+  private persist(id: string, blob: Blob, name: string) {
+    this.unsaved.set(id, blob);
+    this.emit();
+    void this.savePool.run(() => saveMedia(id, blob))
+      .catch((e) => { console.error('saveMedia', e); this.onSaveError?.(name, e); })
+      .finally(() => { this.unsaved.delete(id); this.emit(); });
+  }
+
+  /** Files imported but not yet stored on the device. */
+  savingCount() { return this.unsaved.size; }
 
   /** Registers an already-created blob (recordings, frozen frames). */
   async importBlob(blob: Blob, name: string): Promise<Asset> {
@@ -134,7 +152,8 @@ class Library {
   async load(assets: Asset[]) {
     await Promise.all(assets.map(async (a) => {
       if (this.blobs.has(a.id)) return;
-      const blob = await loadMedia(a.id);
+      // Reopened before its background copy finished.
+      const blob = this.unsaved.get(a.id) ?? await loadMedia(a.id);
       if (!blob) return;
       this.blobs.set(a.id, blob);
       this.urls.set(a.id, URL.createObjectURL(blob));
